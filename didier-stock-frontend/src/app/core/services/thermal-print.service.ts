@@ -3,6 +3,7 @@ import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import QRCode from 'qrcode';
 
 @Injectable({ providedIn: 'root' })
 export class ThermalPrintService {
@@ -610,7 +611,36 @@ export class ThermalPrintService {
       y += 10;
       doc.setFontSize(9.5); doc.setFont('helvetica', 'bold'); black();
       rT('Signature et cachet :', PW - MR, y);
+      y += 3;
+
+      if (co.signature && co.signature.includes(',')) {
+        try {
+          const sigFmt = co.signature.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+          const sigImg = new Image();
+          await new Promise<void>(res => { sigImg.onload = () => res(); sigImg.onerror = () => res(); sigImg.src = co.signature; });
+          if (sigImg.naturalWidth > 0) {
+            const maxW = 55; const maxH = 25;
+            let iw = maxW; let ih = iw * sigImg.naturalHeight / sigImg.naturalWidth;
+            if (ih > maxH) { ih = maxH; iw = ih * sigImg.naturalWidth / sigImg.naturalHeight; }
+            doc.addImage(co.signature, sigFmt, PW - MR - iw, y, iw, ih);
+          }
+        } catch (_) {}
+      }
     }
+
+    // ── QR CODE (bas gauche, position fixe) ──────────────────
+    try {
+      const FB_URL = 'https://www.facebook.com/profile.php?id=61559323020662';
+      const qrCanvas = document.createElement('canvas');
+      await QRCode.toCanvas(qrCanvas, FB_URL, { width: 150, margin: 1, color: { dark: '#000000', light: '#ffffff' } });
+      const qrDataUrl = qrCanvas.toDataURL('image/png');
+      const qrSize = 28; // mm
+      const PH = 297; // A4 height mm
+      const qrY = PH - MT - qrSize - 8; // bas de page
+      doc.addImage(qrDataUrl, 'PNG', ML, qrY, qrSize, qrSize);
+      doc.setFontSize(7.5); doc.setFont('helvetica', 'normal'); black();
+      doc.text('Visitez notre page Facebook', ML, qrY + qrSize + 3.5);
+    } catch (_) {}
 
     doc.save(`${typeLabel.replace(/ /g, '_')}-${inv.number || 'document'}.pdf`);
   }
